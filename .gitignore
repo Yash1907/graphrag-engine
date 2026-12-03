@@ -1,0 +1,23 @@
+# Go build artifacts & binaries
+backend/graphrag-server
+backend/graphrag-server.exe
+backend/*.exe
+backend/*.test
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/.env*.local
+frontend/npm-debug.log*
+frontend/next-env.d.ts
+*.tsbuildinfo
+
+# Environment & IDE
+.env
+.env.local
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
