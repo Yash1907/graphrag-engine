@@ -97,8 +97,8 @@ func main() {
 		Handler:           api.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
-		// Generous WriteTimeout to accommodate synchronous POST /ingest calls when requested.
-		WriteTimeout: 180 * time.Second,
+		// Generous WriteTimeout to accommodate synchronous POST /ingest calls on CPU inference.
+		WriteTimeout: 10 * time.Minute,
 		IdleTimeout:  60 * time.Second,
 	}
 

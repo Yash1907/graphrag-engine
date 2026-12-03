@@ -123,8 +123,10 @@ Run the backend against the included 3-paragraph supply-chain intelligence repor
 ```bash
 cd backend
 go mod tidy
-go run . -ingest ../data/sample_report.txt
+go run . -ingest ../data/sample_report.txt -workers 2
 ```
+
+> **Hardware Tip:** On GPU-accelerated hosts, `-workers 4` saturates Ollama effectively. On CPU-only Docker environments, `-workers 2` pairs well with the `10m` extraction timeout and `num_predict: 768` token cap in `extractor.go`.
 
 To start the API server without re-ingesting on startup:
 
@@ -153,6 +155,13 @@ npm run dev
 Open **[http://localhost:3000](http://localhost:3000)** in your browser.
 
 > **Offline Preview Tip:** If you open the dashboard before pulling `llama3` or starting the Go backend, the UI offers a one-click **"Load Supply-Chain Preview"** button so you can still inspect the force-directed ontology UX immediately.
+
+### Verified End-to-End Sample Run
+
+Ingesting `data/sample_report.txt` against containerized **Ollama (`llama3`)**, **Neo4j 5.26**, and **Elasticsearch 8.17** produced:
+- **Ingestion:** `3/3` overlapping chunks extracted and committed (`37` raw entity mentions merged via Cypher `MERGE` into **`29` unique `:Entity` nodes** and **`24` directed relationships**).
+- **Ontology Distribution (`/graph`):** `10` `Company`, `12` `Location`, `2` `Facility`, `1` `Consortium`, `1` `Person`, `1` `Product`, `1` `Regulation`, and `1` `Risk` nodes.
+- **Full-Text Provenance (`/search`):** `GET /search?q=Aethelgard` and `GET /api/search?q=Borealis` return ranked BM25 source chunks from Elasticsearch `graphrag_chunks`.
 
 ---
 

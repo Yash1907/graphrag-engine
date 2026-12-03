@@ -63,10 +63,10 @@ func NewOllamaExtractor(endpoint, model string) *OllamaExtractor {
 	return &OllamaExtractor{
 		Endpoint: endpoint,
 		Model:    model,
-		// Local CPU/MPS/GPU inference on dense paragraphs can take 30-90s;
-		// a generous HTTP timeout avoids premature cancellations under worker pool load.
+		// CPU-only local Llama 3 8B inference runs at ~4-6 tokens/sec (~90-180s per chunk,
+		// or longer when workers queue behind Ollama's runner); 10m prevents premature timeouts.
 		Client: &http.Client{
-			Timeout: 120 * time.Second,
+			Timeout: 10 * time.Minute,
 		},
 		MaxRetries: 2,
 	}
@@ -126,6 +126,8 @@ func (o *OllamaExtractor) Extract(ctx context.Context, text string) (ExtractedGr
 		Options: map[string]any{
 			// Zero temperature maximizes extraction determinism across chunks.
 			"temperature": 0.0,
+			// Bound output length to prevent runaway JSON whitespace/repetitions on CPU inference.
+			"num_predict": 768,
 		},
 	}
 
