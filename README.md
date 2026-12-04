@@ -1,6 +1,6 @@
-# GraphRAG Engine
+# EDGE — Entity-Driven Graph Engine (GraphRAG)
 
-**An enterprise-grade Graph Retrieval-Augmented Generation (GraphRAG) monorepo that transforms unstructured documents into a queryable, provenance-backed entity-relationship ontology using local LLMs, a dual-database architecture (Neo4j 5.x + Elasticsearch 8.x), a concurrent Go ingestion/API engine, and an interactive Next.js force-directed visualization dashboard.**
+**An enterprise-grade Graph Retrieval-Augmented Generation (GraphRAG) monorepo that transforms unstructured documents into a queryable, provenance-backed entity-relationship ontology using local LLMs, a dual-database architecture (Neo4j 5.x + Elasticsearch 8.x), a concurrent Go ingestion/retrieval engine, a Python evaluation harness, and an interactive Next.js force-directed visualization dashboard.**
 
 ---
 
@@ -25,7 +25,7 @@ flowchart LR
     Ollama --> Norm["Schema Normalizer &<br/>Cypher Sanitizer"]
     Norm -->|"Cypher MERGE<br/>(Entities, Edges, Provenance)"| Neo4j["Neo4j 5.x<br/>(Property Graph Store)"]
     Ingester -->|"Idempotent PUT /_doc<br/>(Raw Text Chunks)"| ES["Elasticsearch 8.x<br/>(BM25 Search Store)"]
-    Neo4j --> API["Go REST API<br/>(:8080 /graph, /search, /ingest)"]
+    Neo4j --> API["Go REST API<br/>(:8080 /graph, /search, /retrieve, /ingest)"]
     ES --> API
     API --> Proxy["Next.js App Router<br/>(/api/* Proxy Routes)"]
     Proxy --> UI["Dark-Mode Force Graph UI<br/>(react-force-graph-2d)"]
@@ -47,6 +47,10 @@ graphrag-engine/
 │   └── pipeline_test.go        # Unit tests for chunking, normalization, worker pool, & HTTP API
 ├── data/
 │   └── sample_report.txt       # 3-paragraph global semiconductor supply-chain report
+├── eval/
+│   ├── qa_benchmark.json       # Multi-hop cross-chunk QA evaluation suite
+│   ├── benchmark.py            # Python BM25 vs. Hybrid GraphRAG & latency harness
+│   └── benchmark_results.json  # Reproducible live benchmark measurements
 └── frontend/
     ├── package.json
     ├── tailwind.config.ts
@@ -156,12 +160,31 @@ Open **[http://localhost:3000](http://localhost:3000)** in your browser.
 
 > **Offline Preview Tip:** If you open the dashboard before pulling `llama3` or starting the Go backend, the UI offers a one-click **"Load Supply-Chain Preview"** button so you can still inspect the force-directed ontology UX immediately.
 
-### Verified End-to-End Sample Run
+### Verified End-to-End Sample Run & Benchmarks
 
-Ingesting `data/sample_report.txt` against containerized **Ollama (`llama3`)**, **Neo4j 5.26**, and **Elasticsearch 8.17** produced:
-- **Ingestion:** `3/3` overlapping chunks extracted and committed (`37` raw entity mentions merged via Cypher `MERGE` into **`29` unique `:Entity` nodes** and **`24` directed relationships**).
-- **Ontology Distribution (`/graph`):** `10` `Company`, `12` `Location`, `2` `Facility`, `1` `Consortium`, `1` `Person`, `1` `Product`, `1` `Regulation`, and `1` `Risk` nodes.
-- **Full-Text Provenance (`/search`):** `GET /search?q=Aethelgard` and `GET /api/search?q=Borealis` return ranked BM25 source chunks from Elasticsearch `graphrag_chunks`.
+Ingesting `data/sample_report.txt` against containerized **Ollama (`llama3`)**, **Neo4j 5.26**, and **Elasticsearch 8.17** and running `python eval/benchmark.py` produced:
+
+- **Ingestion & Entity Deduplication:** `3/3` overlapping chunks committed; `37` extracted mentions resolved via Cypher `MERGE` into **`29` unique `:Entity` nodes** (**21.6% deduplication**) and **`24` directed edges** across `8` ontology labels (`10` Company, `12` Location, `2` Facility, `1` Consortium, `1` Person, `1` Product, `1` Regulation, `1` Risk).
+- **Multi-Hop Retrieval Benchmark (`8` cross-chunk QA queries, `chunk_limit=1`, `hops=2`):**
+
+| Retrieval Strategy | Mean Entity Recall | Full-Question Pass Rate |
+| :--- | :---: | :---: |
+| **Elasticsearch BM25 Only** (`/search`) | `75.0%` | `25.0%` (`2/8`) |
+| **EDGE Hybrid GraphRAG** (`/retrieve`: BM25 + 2-Hop Neo4j) | **`100.0%`** (**+25 pp**) | **`100.0%`** (`8/8`, **4x**) |
+
+- **Query Latency (`100` requests/endpoint against live Dockerized Neo4j + Elasticsearch):**
+
+| Endpoint | p50 Latency | p95 Latency |
+| :--- | :---: | :---: |
+| `GET /search` (Elasticsearch BM25) | `12.35 ms` | `27.93 ms` |
+| `GET /graph` (Full Neo4j Ontology) | `19.67 ms` | `32.38 ms` |
+| `GET /retrieve` (Hybrid BM25 + 2-Hop Cypher) | `23.17 ms` | `46.46 ms` |
+
+Reproduce anytime with the stack running:
+
+```bash
+python eval/benchmark.py
+```
 
 ---
 
@@ -171,6 +194,7 @@ Ingesting `data/sample_report.txt` against containerized **Ollama (`llama3`)**, 
 | :--- | :--- | :--- |
 | `GET` | `/graph` | Queries Neo4j for all `:Entity` nodes and entity-to-entity relationships formatted as `{ nodes, links, stats }` for `react-force-graph-2d`. |
 | `GET` | `/search?q=...&limit=10` | Executes a BM25 `multi_match` query against Elasticsearch `graphrag_chunks` and returns matching provenance text chunks. |
+| `GET` | `/retrieve?q=...&limit=2&hops=2` | Executes hybrid GraphRAG retrieval: Elasticsearch BM25 seed chunks + bounded `1..N`-hop Neo4j Cypher traversal over `:Entity` relationships. |
 | `POST` | `/ingest` | Accepts `{"source": "name.txt", "text": "..."}` to chunk, extract via Llama 3, and merge into Neo4j + Elasticsearch on demand. |
 | `GET` | `/health` | Verifies live connectivity to both Neo4j and Elasticsearch. |
 

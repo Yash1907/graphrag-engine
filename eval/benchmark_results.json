@@ -1,0 +1,135 @@
+{
+  "health": {
+    "status": "ok",
+    "neo4j": "ok",
+    "elasticsearch": "ok"
+  },
+  "graph_stats": {
+    "node_count": 29,
+    "link_count": 24,
+    "by_label": {
+      "Company": 10,
+      "Consortium": 1,
+      "Facility": 2,
+      "Location": 12,
+      "Person": 1,
+      "Product": 1,
+      "Regulation": 1,
+      "Risk": 1
+    }
+  },
+  "retrieval_benchmark": {
+    "queries": 8,
+    "chunk_limit": 1,
+    "hops": 2,
+    "bm25_mean_entity_recall": 0.75,
+    "edge_mean_entity_recall": 1.0,
+    "bm25_full_question_pass_rate": 0.25,
+    "edge_full_question_pass_rate": 1.0,
+    "cases": [
+      {
+        "id": "mh-01",
+        "bm25_recall": 0.667,
+        "edge_recall": 1.0,
+        "bm25_found": 2,
+        "edge_found": 3,
+        "targets": 3,
+        "edge_subgraph_nodes": 14,
+        "edge_subgraph_links": 20
+      },
+      {
+        "id": "mh-02",
+        "bm25_recall": 1.0,
+        "edge_recall": 1.0,
+        "bm25_found": 3,
+        "edge_found": 3,
+        "targets": 3,
+        "edge_subgraph_nodes": 15,
+        "edge_subgraph_links": 21
+      },
+      {
+        "id": "mh-03",
+        "bm25_recall": 0.75,
+        "edge_recall": 1.0,
+        "bm25_found": 3,
+        "edge_found": 4,
+        "targets": 4,
+        "edge_subgraph_nodes": 18,
+        "edge_subgraph_links": 24
+      },
+      {
+        "id": "mh-04",
+        "bm25_recall": 0.667,
+        "edge_recall": 1.0,
+        "bm25_found": 2,
+        "edge_found": 3,
+        "targets": 3,
+        "edge_subgraph_nodes": 17,
+        "edge_subgraph_links": 23
+      },
+      {
+        "id": "mh-05",
+        "bm25_recall": 0.75,
+        "edge_recall": 1.0,
+        "bm25_found": 3,
+        "edge_found": 4,
+        "targets": 4,
+        "edge_subgraph_nodes": 16,
+        "edge_subgraph_links": 22
+      },
+      {
+        "id": "mh-06",
+        "bm25_recall": 0.667,
+        "edge_recall": 1.0,
+        "bm25_found": 2,
+        "edge_found": 3,
+        "targets": 3,
+        "edge_subgraph_nodes": 15,
+        "edge_subgraph_links": 21
+      },
+      {
+        "id": "mh-07",
+        "bm25_recall": 0.5,
+        "edge_recall": 1.0,
+        "bm25_found": 2,
+        "edge_found": 4,
+        "targets": 4,
+        "edge_subgraph_nodes": 16,
+        "edge_subgraph_links": 22
+      },
+      {
+        "id": "mh-08",
+        "bm25_recall": 1.0,
+        "edge_recall": 1.0,
+        "bm25_found": 4,
+        "edge_found": 4,
+        "targets": 4,
+        "edge_subgraph_nodes": 18,
+        "edge_subgraph_links": 24
+      }
+    ]
+  },
+  "latency_benchmark": {
+    "graph": {
+      "iterations": 100,
+      "mean_ms": 18.24,
+      "p50_ms": 19.67,
+      "p95_ms": 32.38,
+      "max_ms": 33.2
+    },
+    "search_bm25": {
+      "iterations": 100,
+      "mean_ms": 14.28,
+      "p50_ms": 12.35,
+      "p95_ms": 27.93,
+      "max_ms": 38.74
+    },
+    "retrieve_hybrid_2hop": {
+      "iterations": 100,
+      "mean_ms": 28.1,
+      "p50_ms": 23.17,
+      "p95_ms": 46.46,
+      "max_ms": 50.63
+    }
+  }
+}

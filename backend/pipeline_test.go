@@ -132,6 +132,22 @@ func (m *mockStore) SearchChunks(_ context.Context, query string, _ int) ([]Sear
 	return hits, nil
 }
 
+func (m *mockStore) RetrieveHybrid(ctx context.Context, query string, limit, hops int) (RetrievalResult, error) {
+	hits, err := m.SearchChunks(ctx, query, limit)
+	if err != nil {
+		return RetrievalResult{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return RetrievalResult{
+		Query:  query,
+		Hops:   hops,
+		Chunks: hits,
+		Nodes:  m.graph.Nodes,
+		Links:  m.graph.Links,
+	}, nil
+}
+
 func (m *mockStore) Ping(_ context.Context) HealthStatus {
 	return HealthStatus{Status: "ok", Neo4j: "ok", Elasticsearch: "ok"}
 }
@@ -181,6 +197,14 @@ func TestIngesterWorkerPoolAndAPI(t *testing.T) {
 	handler.ServeHTTP(hRec, hReq)
 	if hRec.Code != http.StatusOK {
 		t.Fatalf("GET /health status = %d, want 200", hRec.Code)
+	}
+
+	// Verify GET /retrieve
+	rReq := httptest.NewRequest(http.MethodGet, "/retrieve?q=Apex&hops=2", nil)
+	rRec := httptest.NewRecorder()
+	handler.ServeHTTP(rRec, rReq)
+	if rRec.Code != http.StatusOK {
+		t.Fatalf("GET /retrieve status = %d, want 200", rRec.Code)
 	}
 
 	// Verify POST /ingest

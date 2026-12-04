@@ -39,6 +39,7 @@ func (s *APIServer) Handler() http.Handler {
 	mux.HandleFunc("/health", s.handleHealth)
 	mux.HandleFunc("/graph", s.handleGraph)
 	mux.HandleFunc("/search", s.handleSearch)
+	mux.HandleFunc("/retrieve", s.handleRetrieve)
 	mux.HandleFunc("/ingest", s.handleIngest)
 
 	return s.withCORS(s.withLogging(s.withRecovery(mux)))
@@ -100,6 +101,43 @@ func (s *APIServer) handleSearch(w http.ResponseWriter, r *http.Request) {
 		"query": q,
 		"hits":  hits,
 	})
+}
+
+// handleRetrieve runs hybrid GraphRAG retrieval: Elasticsearch BM25 + multi-hop Neo4j traversal.
+func (s *APIServer) handleRetrieve(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q == "" {
+		writeError(w, http.StatusBadRequest, "q query parameter is required")
+		return
+	}
+
+	limit := 2
+	if rawLimit := r.URL.Query().Get("limit"); rawLimit != "" {
+		if parsed, err := strconv.Atoi(rawLimit); err == nil && parsed > 0 {
+			limit = parsed
+		}
+	}
+
+	hops := 2
+	if rawHops := r.URL.Query().Get("hops"); rawHops != "" {
+		if parsed, err := strconv.Atoi(rawHops); err == nil && parsed > 0 {
+			hops = parsed
+		}
+	}
+
+	res, err := s.store.RetrieveHybrid(r.Context(), q, limit, hops)
+	if err != nil {
+		s.logger.Printf("[api] hybrid retrieval error: %v", err)
+		writeError(w, http.StatusBadGateway, "failed to execute hybrid GraphRAG retrieval")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, res)
 }
 
 type ingestRequest struct {

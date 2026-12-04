@@ -61,12 +61,23 @@ type HealthStatus struct {
 	Elasticsearch string `json:"elasticsearch"`
 }
 
+// RetrievalResult fuses Elasticsearch BM25 chunks with a multi-hop Neo4j neighborhood subgraph.
+type RetrievalResult struct {
+	Query        string      `json:"query"`
+	Hops         int         `json:"hops"`
+	SeedEntities []string    `json:"seed_entities"`
+	Chunks       []SearchHit `json:"chunks"`
+	Nodes        []GraphNode `json:"nodes"`
+	Links        []GraphLink `json:"links"`
+}
+
 // GraphStore defines the persistence & retrieval contract over Neo4j and Elasticsearch.
 type GraphStore interface {
 	EnsureSchema(ctx context.Context) error
 	PersistChunkAndGraph(ctx context.Context, chunk TextChunk, graph ExtractedGraph) error
 	FetchGraph(ctx context.Context) (GraphResponse, error)
 	SearchChunks(ctx context.Context, query string, limit int) ([]SearchHit, error)
+	RetrieveHybrid(ctx context.Context, query string, chunkLimit, hops int) (RetrievalResult, error)
 	Ping(ctx context.Context) HealthStatus
 	Close(ctx context.Context) error
 }
@@ -532,6 +543,165 @@ func (s *DualStore) SearchChunks(ctx context.Context, query string, limit int) (
 		})
 	}
 	return hits, nil
+}
+
+// RetrieveHybrid executes true GraphRAG hybrid retrieval:
+//  1. Lexical BM25 search against Elasticsearch to surface top-k seed chunks and entity names.
+//  2. Seed entity matching against Neo4j by query tokens and chunk-linked entities.
+//  3. Bounded 1-to-N hop Cypher traversal from seed entities to surface cross-chunk bridges.
+func (s *DualStore) RetrieveHybrid(ctx context.Context, query string, chunkLimit, hops int) (RetrievalResult, error) {
+	if chunkLimit <= 0 || chunkLimit > 20 {
+		chunkLimit = 2
+	}
+	if hops <= 0 || hops > 3 {
+		hops = 2
+	}
+
+	res := RetrievalResult{
+		Query:        query,
+		Hops:         hops,
+		SeedEntities: []string{},
+		Chunks:       []SearchHit{},
+		Nodes:        []GraphNode{},
+		Links:        []GraphLink{},
+	}
+
+	hits, err := s.SearchChunks(ctx, query, chunkLimit)
+	if err != nil {
+		return res, err
+	}
+	res.Chunks = hits
+
+	seedNamesMap := make(map[string]struct{})
+	for _, h := range hits {
+		for _, ent := range h.Entities {
+			if trimmed := strings.TrimSpace(ent); trimmed != "" {
+				seedNamesMap[strings.ToLower(trimmed)] = struct{}{}
+			}
+		}
+	}
+
+	// Tokenize query terms (>2 chars) to catch entity names mentioned directly in the question.
+	queryTokens := make([]string, 0)
+	for _, tok := range strings.Fields(strings.ToLower(query)) {
+		cleaned := strings.Trim(tok, ".,?!:;\"'()")
+		if len(cleaned) > 2 {
+			queryTokens = append(queryTokens, cleaned)
+		}
+	}
+
+	seedList := make([]string, 0, len(seedNamesMap))
+	for name := range seedNamesMap {
+		seedList = append(seedList, name)
+	}
+
+	session := s.driver.NewSession(ctx, neo4j.SessionConfig{
+		DatabaseName: s.neo4jDB,
+		AccessMode:   neo4j.AccessModeRead,
+	})
+	defer session.Close(ctx)
+
+	graphPart, err := session.ExecuteRead(ctx, func(tx neo4j.ManagedTransaction) (any, error) {
+		seedRes, err := tx.Run(ctx, `
+			MATCH (e:Entity)
+			WHERE toLower(e.name) IN $seedNames
+			   OR any(tok IN $tokens WHERE toLower(e.name) CONTAINS tok)
+			RETURN DISTINCT e.id AS id, coalesce(e.name, e.id) AS name
+		`, map[string]any{
+			"seedNames": seedList,
+			"tokens":    queryTokens,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("match hybrid seed entities: %w", err)
+		}
+
+		seedIDs := make([]string, 0)
+		matchedSeedNames := make([]string, 0)
+		for seedRes.Next(ctx) {
+			rec := seedRes.Record()
+			id, _ := rec.Get("id")
+			name, _ := rec.Get("name")
+			seedIDs = append(seedIDs, fmt.Sprintf("%v", id))
+			matchedSeedNames = append(matchedSeedNames, fmt.Sprintf("%v", name))
+		}
+		if err := seedRes.Err(); err != nil {
+			return nil, err
+		}
+
+		if len(seedIDs) == 0 {
+			return RetrievalResult{SeedEntities: matchedSeedNames, Nodes: []GraphNode{}, Links: []GraphLink{}}, nil
+		}
+
+		// Bounded variable-length Cypher traversal (1..hops) strictly across Entity nodes
+		// and semantic edges (excluding internal :Chunk / :MENTIONED_IN provenance links).
+		hopCypher := fmt.Sprintf(`
+			MATCH (s:Entity) WHERE s.id IN $seedIDs
+			MATCH p = (s)-[r*1..%d]-(n:Entity)
+			WHERE all(node IN nodes(p) WHERE node:Entity)
+			  AND none(rel IN relationships(p) WHERE type(rel) = "MENTIONED_IN")
+			UNWIND nodes(p) AS node
+			UNWIND relationships(p) AS rel
+			WITH collect(DISTINCT node) AS allNodes, collect(DISTINCT rel) AS allRels
+			RETURN [x IN allNodes | {id: x.id, label: coalesce(x.label, "Concept"), name: coalesce(x.name, x.id)}] AS nodes,
+			       [e IN allRels | {source: startNode(e).id, target: endNode(e).id, type: type(e), description: coalesce(e.description, "")}] AS links
+		`, hops)
+
+		subRes, err := tx.Run(ctx, hopCypher, map[string]any{"seedIDs": seedIDs})
+		if err != nil {
+			return nil, fmt.Errorf("traverse hybrid subgraph: %w", err)
+		}
+
+		nodes := make([]GraphNode, 0)
+		links := make([]GraphLink, 0)
+		if subRes.Next(ctx) {
+			rec := subRes.Record()
+			if rawNodes, ok := rec.Get("nodes"); ok && rawNodes != nil {
+				if list, ok := rawNodes.([]any); ok {
+					for _, item := range list {
+						if m, ok := item.(map[string]any); ok {
+							nodes = append(nodes, GraphNode{
+								ID:    fmt.Sprintf("%v", m["id"]),
+								Label: fmt.Sprintf("%v", m["label"]),
+								Name:  fmt.Sprintf("%v", m["name"]),
+							})
+						}
+					}
+				}
+			}
+			if rawLinks, ok := rec.Get("links"); ok && rawLinks != nil {
+				if list, ok := rawLinks.([]any); ok {
+					for _, item := range list {
+						if m, ok := item.(map[string]any); ok {
+							links = append(links, GraphLink{
+								Source:      fmt.Sprintf("%v", m["source"]),
+								Target:      fmt.Sprintf("%v", m["target"]),
+								Type:        fmt.Sprintf("%v", m["type"]),
+								Description: fmt.Sprintf("%v", m["description"]),
+							})
+						}
+					}
+				}
+			}
+		}
+		if err := subRes.Err(); err != nil {
+			return nil, err
+		}
+
+		return RetrievalResult{
+			SeedEntities: matchedSeedNames,
+			Nodes:        nodes,
+			Links:        links,
+		}, nil
+	})
+	if err != nil {
+		return res, err
+	}
+
+	sub := graphPart.(RetrievalResult)
+	res.SeedEntities = sub.SeedEntities
+	res.Nodes = sub.Nodes
+	res.Links = sub.Links
+	return res, nil
 }
 
 // Ping reports live health of both Neo4j and Elasticsearch.

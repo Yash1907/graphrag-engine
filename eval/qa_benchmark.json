@@ -1,0 +1,78 @@
+[
+  {
+    "id": "mh-01",
+    "query": "How does Typhoon Kestrel impact the Silicon Resilience Consortium?",
+    "target_entities": [
+      "Typhoon Kestrel",
+      "Aethelgard Semiconductor Corp.",
+      "Silicon Resilience Consortium"
+    ]
+  },
+  {
+    "id": "mh-02",
+    "query": "Which logistics company connects Valkyrie Automotive Systems to Helios Specialty Materials GmbH?",
+    "target_entities": [
+      "Valkyrie Automotive Systems",
+      "Meridian Logistics Group",
+      "Helios Specialty Materials GmbH"
+    ]
+  },
+  {
+    "id": "mh-03",
+    "query": "Which Western Australian mining vendor audited by Veridian Risk Analytics creates downstream exposure for Austin Gigaplant?",
+    "target_entities": [
+      "Selenite Mining Co.",
+      "Veridian Risk Analytics",
+      "Apex Robotics Inc.",
+      "Austin Gigaplant"
+    ]
+  },
+  {
+    "id": "mh-04",
+    "query": "Which Typhoon Kestrel disruption affects companies co-funding buffer stockpiles in Rotterdam?",
+    "target_entities": [
+      "Typhoon Kestrel",
+      "Aethelgard Semiconductor Corp.",
+      "Rotterdam"
+    ]
+  },
+  {
+    "id": "mh-05",
+    "query": "How are Pacific Maritime Freight Corp. and Silicon Resilience Consortium linked through Red Sea and Rotterdam?",
+    "target_entities": [
+      "Pacific Maritime Freight Corp.",
+      "Red Sea",
+      "Rotterdam",
+      "Silicon Resilience Consortium"
+    ]
+  },
+  {
+    "id": "mh-06",
+    "query": "Which lithography chemical supplier to Aethelgard is impacted by Meridian Logistics Group substrate routes?",
+    "target_entities": [
+      "Aethelgard Semiconductor Corp.",
+      "Helios Specialty Materials GmbH",
+      "Meridian Logistics Group"
+    ]
+  },
+  {
+    "id": "mh-07",
+    "query": "Which foundry supplies Valkyrie Automotive Systems and links to Austin buffer stockpiles?",
+    "target_entities": [
+      "Valkyrie Automotive Systems",
+      "Borealis Foundry Ltd.",
+      "Silicon Resilience Consortium",
+      "Austin"
+    ]
+  },
+  {
+    "id": "mh-08",
+    "query": "What upstream mining vendor in Western Australia threatens a Silicon Resilience Consortium member?",
+    "target_entities": [
+      "Western Australia",
+      "Selenite Mining Co.",
+      "Apex Robotics Inc.",
+      "Silicon Resilience Consortium"
+    ]
+  }
+]
